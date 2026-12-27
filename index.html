@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TOEIC 785">
+  <title>TOEIC-Sprint-Tracker｜狠準 6 回・785 分衝刺追蹤器</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">785</div>
+        <div class="brand-text">
+          <h1 class="brand-title">TOEIC-Sprint-Tracker</h1>
+          <span class="brand-badge">狠準 6 回・目標 785</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="主要功能分頁">
+        <button type="button" class="nav-tab active" data-tab="dashboard">
+          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span>儀表板總覽</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="player">
+          <span class="nav-icon" aria-hidden="true">🎧</span>
+          <span>聽力循環</span>
+          <span class="nav-pill nav-pill-danger" id="nav-retry-badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="srs">
+          <span class="nav-icon" aria-hidden="true">🗂️</span>
+          <span>SRS 抽考卡</span>
+          <span class="nav-pill nav-pill-accent" id="nav-due-badge" hidden>0</span>
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-export-backup" title="匯出 JSON 備份">
+          <span aria-hidden="true">⬇</span> 匯出備份
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-import-backup" title="匯入 JSON 還原">
+          <span aria-hidden="true">⬆</span> 匯入還原
+        </button>
+        <input type="file" id="import-backup-input" accept=".json,application/json" hidden>
+        <button type="button" class="btn btn-icon btn-ghost" id="btn-theme-toggle" title="切換深色／淺色模式" aria-label="切換深色／淺色模式">
+          <span id="theme-icon" aria-hidden="true">☀️</span>
+        </button>
+        <button type="button" class="btn btn-icon btn-ghost" id="btn-shortcut-help" title="鍵盤快捷鍵說明" aria-label="鍵盤快捷鍵說明">
+          ?
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TAB 1: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="view-section active" aria-label="儀表板總覽">
+      <!-- Sprint Overview Strip -->
+      <div class="overview-grid">
+        <article class="card overview-card overview-card-due">
+          <div class="overview-card-head">
+            <span class="overview-label">今日到期必刷卡片</span>
+            <span class="badge badge-accent" id="home-due-status">SRS</span>
+          </div>
+          <div class="overview-metric-row">
+            <span class="overview-metric tabular" id="home-due-count">0</span>
+            <span class="overview-unit">張待複習</span>
+          </div>
+          <ul class="due-preview-list" id="home-due-preview">
+            <li class="muted-text">目前尚無到期卡片，可至 SRS 抽考卡貼上 Gemini JSON 匯入題庫。</li>
+          </ul>
+          <div class="overview-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-home-start-srs">
+              立即開始抽考 →
+            </button>
+          </div>
+        </article>
+
+        <article class="card overview-card overview-card-retry">
+          <div class="overview-card-head">
+            <span class="overview-label">聽力待重聽（紅燈）</span>
+            <span class="badge badge-danger">Listening</span>
+          </div>
+          <div class="overview-metric-row">
+            <span class="overview-metric tabular" id="home-retry-count">0</span>
+            <span class="overview-unit">題待重聽</span>
+          </div>
+          <p class="overview-note" id="home-listening-summary">
+            已標記已聽懂 0 題；載入資料夾後即可只循環播放紅燈題目。
+          </p>
+          <div class="overview-actions">
+            <button type="button" class="btn btn-danger-outline btn-sm" id="btn-home-play-retry">
+              只播待重聽 →
+            </button>
+          </div>
+        </article>
+
+        <article class="card overview-card overview-card-goal">
+          <div class="overview-card-head">
+            <span class="overview-label">目標 785 進度</span>
+            <span class="badge badge-gold" id="home-goal-badge">進行中</span>
+          </div>
+          <div class="overview-metric-row">
+            <span class="overview-metric tabular" id="home-latest-score">--</span>
+            <span class="overview-unit" id="home-score-gap">已完成 0 / 6 回</span>
+          </div>
+          <div class="goal-progress-wrap" aria-hidden="true">
+            <div class="goal-progress-track">
+              <div class="goal-progress-fill" id="home-goal-bar" style="width: 0%"></div>
+              <div class="goal-progress-target" style="left: 79.29%" title="目標 785 分"></div>
+            </div>
+            <div class="goal-progress-labels tabular">
+              <span>0</span>
+              <span>目標 785</span>
+              <span>990</span>
+            </div>
+          </div>
+          <p class="overview-note" id="home-goal-note">
+            在下方填入 Test 1 ～ Test 6 成績，系統將自動追蹤距離 785 分的差距。
+          </p>
+        </article>
+      </div>
+
+      <!-- Top 2 Weakest Parts -->
+      <section class="panel" aria-labelledby="weakest-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="weakest-heading" class="panel-title">目前最拖分的前兩個 Part</h2>
+            <p class="panel-subtitle">依所有已填錯題回數累計，自動標出佔比最高的兩大弱點區塊</p>
+          </div>
+        </div>
+        <div id="weakest-parts-container" class="weakest-grid"></div>
+      </section>
+
+      <!-- Charts Grid -->
+      <div class="dashboard-charts-grid">
+        <section class="panel" aria-labelledby="trend-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="trend-heading" class="panel-title">總分／聽力／閱讀 趨勢折線圖</h2>
+              <p class="panel-subtitle">虛線標註衝刺目標 785 分（滑鼠移上節點可檢視詳細數據）</p>
+            </div>
+            <div class="chart-legend" aria-label="圖表圖例">
+              <span class="legend-item"><i class="legend-dot dot-total"></i>總分</span>
+              <span class="legend-item"><i class="legend-dot dot-listening"></i>聽力 (L)</span>
+              <span class="legend-item"><i class="legend-dot dot-reading"></i>閱讀 (R)</span>
+              <span class="legend-item"><i class="legend-line-target"></i>目標 785</span>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <div id="trend-chart-container" class="trend-chart-container"></div>
+            <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="breakdown-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="breakdown-heading" class="panel-title">Part 1～7 累計錯題佔比</h2>
+              <p class="panel-subtitle" id="breakdown-subtitle">尚無錯題紀錄</p>
+            </div>
+          </div>
+          <div id="part-breakdown-container" class="breakdown-list"></div>
+        </section>
+      </div>
+
+      <!-- Test 1 - 6 Score Input Form & Summary Table -->
+      <section class="panel" aria-labelledby="score-form-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="score-form-heading" class="panel-title">《狠準 6 回》成績與各 Part 錯題登錄</h2>
+            <p class="panel-subtitle">點選 Test 1 ～ Test 6 切換編輯，資料即時保存於本機瀏覽器 LocalStorage</p>
+          </div>
+        </div>
+
+        <div class="test-selector-row" id="test-selector-pills" role="tablist" aria-label="選擇測驗回數"></div>
+
+        <form id="test-score-form" class="score-form" novalidate>
+          <div class="score-form-top">
+            <div class="field-group">
+              <label for="score-date">測驗日期</label>
+              <input type="date" id="score-date" name="date">
+            </div>
+            <div class="field-group">
+              <label for="score-listening">聽力換算分數 <span class="field-hint">0–495</span></label>
+              <input type="number" id="score-listening" name="listening" min="0" max="495" step="5" placeholder="例如 385">
+            </div>
+            <div class="field-group">
+              <label for="score-reading">閱讀換算分數 <span class="field-hint">0–495</span></label>
+              <input type="number" id="score-reading" name="reading" min="0" max="495" step="5" placeholder="例如 345">
+            </div>
+            <div class="field-group field-total-box">
+              <span class="field-label-text">即時計算總分</span>
+              <div class="live-total-value tabular" id="score-live-total">--</div>
+            </div>
+          </div>
+
+          <div class="part-inputs-title">各 Part 錯題數（填寫實際錯題數，上限為該大題總題數）</div>
+          <div class="part-inputs-grid" id="part-error-inputs"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="btn-save-test">儲存 Test 1 成績</button>
+            <button type="button" class="btn btn-ghost" id="btn-clear-test">清除本回資料</button>
+            <span class="form-feedback" id="score-form-feedback" role="status"></span>
+          </div>
+        </form>
+
+        <div class="table-scroll">
+          <table class="data-table" id="tests-summary-table">
+            <thead>
+              <tr>
+                <th>回數</th>
+                <th>測驗日期</th>
+                <th>聽力</th>
+                <th>閱讀</th>
+                <th>總分</th>
+                <th>距 785</th>
+                <th>P1</th>
+                <th>P2</th>
+                <th>P3</th>
+                <th>P4</th>
+                <th>P5</th>
+                <th>P6</th>
+                <th>P7</th>
+                <th>總錯題</th>
+              </tr>
+            </thead>
+            <tbody id="tests-summary-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== TAB 2: LISTENING LOOP PLAYER ==================== -->
+    <section id="view-player" class="view-section" aria-label="弱點單題聽力循環播放器">
+      <div class="player-layout">
+        <!-- Left: Player Deck -->
+        <div class="card player-deck">
+          <div class="loader-dropzone" id="audio-dropzone">
+            <div class="dropzone-content">
+              <div class="dropzone-title">載入本機《狠準 6 回》單題分割 MP3 音檔</div>
+              <p class="dropzone-subtitle">支援手機多選 MP3（不上傳伺服器、僅在本機記憶體播放）。紅燈／綠燈狀態會依「檔名」保存在 LocalStorage，重開瀏覽器重選同批 MP3 即自動還原。</p>
+              <div class="dropzone-actions">
+                <button type="button" class="btn btn-primary" id="btn-load-files">
+                  🎵 選取 MP3 音檔（支援手機多選）
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-load-folder">
+                  📁 載入資料夾（電腦用）
+                </button>
+                <input type="file" id="files-input" accept="audio/*" multiple hidden>
+                <input type="file" id="folder-input" webkitdirectory directory multiple accept="audio/*" hidden>
+              </div>
+            </div>
+          </div>
+
+          <audio id="audio-element" preload="metadata"></audio>
+
+          <div class="now-playing-box">
+            <div class="now-playing-meta">
+              <span class="track-index-badge tabular" id="player-track-index">尚未載入音檔</span>
+              <span class="status-badge status-unheard" id="player-current-status-badge">⚪ 未聽</span>
+            </div>
+            <h2 class="now-playing-title" id="player-track-title">請先載入本機 MP3 資料夾或音檔</h2>
+            <p class="now-playing-path" id="player-track-path"></p>
+
+            <div class="track-status-toggles" role="group" aria-label="標記目前題目狀態">
+              <button type="button" class="btn status-toggle-btn" data-set-status="unheard" id="btn-status-unheard" disabled>
+                ⚪ 未聽
+              </button>
+              <button type="button" class="btn status-toggle-btn status-btn-retry" data-set-status="retry" id="btn-status-retry" disabled>
+                🔴 待重聽 (R)
+              </button>
+              <button type="button" class="btn status-toggle-btn status-btn-mastered" data-set-status="mastered" id="btn-status-mastered" disabled>
+                🟢 已聽懂 (G)
+              </button>
+            </div>
+          </div>
+
+          <!-- Progress & A-B Range -->
+          <div class="progress-section">
+            <div class="progress-visual-wrap">
+              <div class="progress-ab-highlight" id="progress-ab-highlight" hidden></div>
+              <div class="progress-marker marker-a" id="progress-marker-a" hidden>A</div>
+              <div class="progress-marker marker-b" id="progress-marker-b" hidden>B</div>
+              <input type="range" id="player-seek" class="seek-slider" min="0" max="100" step="0.05" value="0" aria-label="播放進度條" disabled>
+            </div>
+            <div class="time-row tabular">
+              <span id="player-current-time">00:00</span>
+              <span class="ab-status-text" id="player-ab-status">A-B 區間：未設定</span>
+              <span id="player-duration">00:00</span>
+            </div>
+          </div>
+
+          <!-- Transport Controls -->
+          <div class="transport-row">
+            <button type="button" class="btn btn-secondary transport-btn" id="btn-prev-track" title="上一題 (P)" disabled>
+              ⏮ 上一題 <kbd>P</kbd>
+            </button>
+            <button type="button" class="btn btn-secondary transport-btn" id="btn-rewind-3" title="快退 3 秒 (←)" disabled>
+              ↺ -3s <kbd>←</kbd>
+            </button>
+            <button type="button" class="btn btn-primary transport-play-btn" id="btn-play-pause" title="播放 / 暫停 (Space)" disabled>
+              ▶ 播放 <kbd>Space</kbd>
+            </button>
+            <button type="button" class="btn btn-secondary transport-btn" id="btn-forward-3" title="快轉 3 秒 (→)" disabled>
+              +3s ↻ <kbd>→</kbd>
+            </button>
+            <button type="button" class="btn btn-secondary transport-btn" id="btn-next-track" title="下一題 (N)" disabled>
+              下一題 ⏭ <kbd>N</kbd>
+            </button>
+          </div>
+
+          <!-- Speed & Loop Controls -->
+          <div class="study-controls-row">
+            <div class="control-group">
+              <span class="control-label">播速</span>
+              <div class="segmented" id="speed-buttons" role="group" aria-label="播放速度">
+                <button type="button" class="seg-btn" data-speed="0.8">0.8x</button>
+                <button type="button" class="seg-btn active" data-speed="1">1.0x</button>
+                <button type="button" class="seg-btn" data-speed="1.15">1.15x</button>
+                <button type="button" class="seg-btn" data-speed="1.25">1.25x</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="toggle-switch" for="toggle-single-loop">
+                <input type="checkbox" id="toggle-single-loop">
+                <span class="toggle-slider"></span>
+                <span class="toggle-label">單題自動循環 <kbd>L</kbd></span>
+              </label>
+            </div>
+
+            <div class="control-group ab-controls-group">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-ab-loop" disabled>
+                A-B 區間循環 <kbd>A</kbd>
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-ab-clear" disabled hidden>
+                清除 A-B
+              </button>
+            </div>
+          </div>
+
+          <div class="shortcut-strip">
+            <span><kbd>Space</kbd> 播放/暫停</span>
+            <span><kbd>←</kbd>/<kbd>→</kbd> 快退/快轉 3 秒</span>
+            <span><kbd>N</kbd>/<kbd>P</kbd> 下一題/上一題</span>
+            <span><kbd>L</kbd> 單題循環</span>
+            <span><kbd>A</kbd> A-B 循環</span>
+            <span><kbd>R</kbd> 待重聽</span>
+            <span><kbd>G</kbd> 已聽懂</span>
+          </div>
+        </div>
+
+        <!-- Right: Playlist Panel -->
+        <aside class="card playlist-panel" aria-label="音檔播放清單">
+          <div class="playlist-header">
+            <h3 class="playlist-title">音檔清單 <span class="tabular muted-text" id="playlist-count">(0)</span></h3>
+            <span class="muted-text small-text" id="playlist-stored-note">狀態已自動記住</span>
+          </div>
+
+          <div class="filter-pills" role="group" aria-label="狀態篩選">
+            <button type="button" class="filter-pill active" data-filter="all">
+              全部 <span class="tabular" id="filter-count-all">0</span>
+            </button>
+            <button type="button" class="filter-pill filter-pill-retry" data-filter="retry">
+              🔴 只播待重聽 <span class="tabular" id="filter-count-retry">0</span>
+            </button>
+            <button type="button" class="filter-pill filter-pill-mastered" data-filter="mastered">
+              🟢 已聽懂 <span class="tabular" id="filter-count-mastered">0</span>
+            </button>
+            <button type="button" class="filter-pill" data-filter="unheard">
+              ⚪ 未聽 <span class="tabular" id="filter-count-unheard">0</span>
+            </button>
+          </div>
+
+          <div class="playlist-search-wrap">
+            <input type="search" id="playlist-search" class="search-input" placeholder="搜尋檔名或題號（例如 T1 / P3 / 042）">
+          </div>
+
+          <ul class="playlist-list" id="playlist-list">
+            <li class="playlist-empty">
+              尚未載入任何 MP3 音檔。<br>點擊左側「載入音檔資料夾」或直接拖曳檔案進來。
+            </li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SRS FLASHCARDS ==================== -->
+    <section id="view-srs" class="view-section" aria-label="錯題與生字間隔重複抽考卡">
+      <div class="subnav-bar">
+        <div class="subnav-pills" role="tablist" aria-label="SRS 子功能">
+          <button type="button" class="subnav-pill active" data-srs-view="study">
+            開始抽考 <span class="nav-pill nav-pill-accent" id="srs-sub-due-badge">0</span>
+          </button>
+          <button type="button" class="subnav-pill" data-srs-view="import">
+            貼上 Gemini JSON 匯入
+          </button>
+          <button type="button" class="subnav-pill" data-srs-view="manage">
+            題庫管理 <span class="tabular muted-text" id="srs-sub-total-count">(0)</span>
+          </button>
+        </div>
+        <div class="srs-stats-inline tabular" id="srs-stats-inline">
+          總卡片 0 ｜ 今日到期 0 ｜ 精通 0
+        </div>
+      </div>
+
+      <!-- SRS Sub-view: Study -->
+      <div id="srs-view-study" class="srs-subview active">
+        <div class="srs-study-toolbar">
+          <div class="segmented" role="group" aria-label="抽考模式">
+            <button type="button" class="seg-btn active" data-study-mode="due" id="btn-mode-due">
+              今日到期必刷 (<span class="tabular" id="mode-due-count">0</span>)
+            </button>
+            <button type="button" class="seg-btn" data-study-mode="all" id="btn-mode-all">
+              全部題庫自由練習 (<span class="tabular" id="mode-all-count">0</span>)
+            </button>
+          </div>
+
+          <div class="srs-study-filters" id="srs-study-filters" hidden>
+            <select id="study-filter-test" aria-label="篩選回數">
+              <option value="all">全部 Test</option>
+              <option value="1">Test 1</option>
+              <option value="2">Test 2</option>
+              <option value="3">Test 3</option>
+              <option value="4">Test 4</option>
+              <option value="5">Test 5</option>
+              <option value="6">Test 6</option>
+            </select>
+            <select id="study-filter-part" aria-label="篩選 Part">
+              <option value="all">全部 Part</option>
+              <option value="Part 1">Part 1</option>
+              <option value="Part 2">Part 2</option>
+              <option value="Part 3">Part 3</option>
+              <option value="Part 4">Part 4</option>
+              <option value="Part 5">Part 5</option>
+              <option value="Part 6">Part 6</option>
+              <option value="Part 7">Part 7</option>
+            </select>
+            <select id="study-filter-type" aria-label="篩選類型">
+              <option value="all">全部類型</option>
+              <option value="vocab">單字 (vocab)</option>
+              <option value="grammar">文法 (grammar)</option>
+              <option value="listening">聽力 (listening)</option>
+              <option value="reading">閱讀 (reading)</option>
+            </select>
+          </div>
+
+          <span class="study-queue-progress tabular" id="srs-queue-progress"></span>
+        </div>
+
+        <div id="srs-study-stage" class="srs-study-stage"></div>
+      </div>
+
+      <!-- SRS Sub-view: Import -->
+      <div id="srs-view-import" class="srs-subview">
+        <div class="card import-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">貼上 Gemini JSON 批次匯入卡片</h2>
+              <p class="panel-subtitle">支援直接貼上 JSON 陣列（即使包含 <code>```json</code> 程式碼區塊標記也會自動解析），並依 <code>id</code> 自動去重。</p>
+            </div>
+            <div class="import-header-btns">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fill-sample-json">填入範例 JSON</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-prompt">複製 Gemini 出題 Prompt</button>
+            </div>
+          </div>
+
+          <textarea
+            id="gemini-json-input"
+            class="json-textarea"
+            rows="13"
+            spellcheck="false"
+            placeholder='請貼上 Gemini 產生的 JSON 陣列，例如：
+[
+  {
+    "id": "T1-P5-104",
+    "test": 1,
+    "part": "Part 5",
+    "type": "grammar",
+    "front": "The board approved the proposal ______ the budget constraints.",
+    "answer": "despite",
+    "explanation": "空格後接名詞片語（the budget constraints），不能選連接詞 although，須選介系詞 despite。",
+    "synonyms": ["in spite of", "regardless of"],
+    "example": "Despite the delay, the shipment arrived intact."
+  }
+]'></textarea>
+
+          <div class="import-options-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-update-duplicate">
+              <span>重複 ID 時更新題目內容（保留原有熟練等級與到期日）</span>
+            </label>
+            <div class="import-submit-btns">
+              <button type="button" class="btn btn-ghost" id="btn-clear-json-input">清空</button>
+              <button type="button" class="btn btn-primary" id="btn-import-gemini-json">解析並匯入題庫</button>
+            </div>
+          </div>
+
+          <div id="import-result-box" class="import-result-box" hidden></div>
+
+          <details class="schema-details">
+            <summary>檢視標準 JSON Schema 欄位說明</summary>
+            <ul class="schema-list">
+              <li><code>id</code>：唯一題號字串（用於去重），例如 <code>"T1-P5-104"</code></li>
+              <li><code>test</code>：測驗回數（數字 <code>1</code>～<code>6</code>）</li>
+              <li><code>part</code>：測驗大題，例如 <code>"Part 5"</code></li>
+              <li><code>type</code>：類型，限 <code>"vocab"</code> | <code>"grammar"</code> | <code>"listening"</code> | <code>"reading"</code></li>
+              <li><code>front</code>：正面題幹、單字或挖空句</li>
+              <li><code>answer</code>：正確答案</li>
+              <li><code>explanation</code>：白話考點解析</li>
+              <li><code>synonyms</code>：同義替換陣列（字串陣列）</li>
+              <li><code>example</code>：例句</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+
+      <!-- SRS Sub-view: Manage -->
+      <div id="srs-view-manage" class="srs-subview">
+        <div class="card manage-panel">
+          <div class="manage-toolbar">
+            <input type="search" id="manage-search" class="search-input" placeholder="搜尋 ID、題幹、答案、解析...">
+            <select id="manage-filter-test" aria-label="篩選回數">
+              <option value="all">全部 Test</option>
+              <option value="1">Test 1</option>
+              <option value="2">Test 2</option>
+              <option value="3">Test 3</option>
+              <option value="4">Test 4</option>
+              <option value="5">Test 5</option>
+              <option value="6">Test 6</option>
+            </select>
+            <select id="manage-filter-part" aria-label="篩選 Part">
+              <option value="all">全部 Part</option>
+              <option value="Part 1">Part 1</option>
+              <option value="Part 2">Part 2</option>
+              <option value="Part 3">Part 3</option>
+              <option value="Part 4">Part 4</option>
+              <option value="Part 5">Part 5</option>
+              <option value="Part 6">Part 6</option>
+              <option value="Part 7">Part 7</option>
+            </select>
+            <select id="manage-filter-type" aria-label="篩選類型">
+              <option value="all">全部類型</option>
+              <option value="vocab">單字</option>
+              <option value="grammar">文法</option>
+              <option value="listening">聽力</option>
+              <option value="reading">閱讀</option>
+            </select>
+            <select id="manage-filter-due" aria-label="篩選狀態">
+              <option value="all">全部狀態</option>
+              <option value="due">今日到期</option>
+              <option value="mastered">精通 (14天)</option>
+            </select>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>標籤</th>
+                  <th>正面內容</th>
+                  <th>答案</th>
+                  <th>熟練等級</th>
+                  <th>下次到期</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="manage-cards-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Fixed Navigation Bar (Mobile Single-Hand Operation) -->
+  <nav class="bottom-nav" aria-label="手機底部導覽列">
+    <button type="button" class="bottom-nav-btn" data-tab="player">
+      <span class="bottom-nav-icon" aria-hidden="true">🎧</span>
+      <span class="bottom-nav-label">聽力</span>
+      <span class="bottom-nav-badge bottom-badge-danger" id="bottom-retry-badge" hidden>0</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-tab="srs">
+      <span class="bottom-nav-icon" aria-hidden="true">🗂️</span>
+      <span class="bottom-nav-label">單字卡</span>
+      <span class="bottom-nav-badge bottom-badge-accent" id="bottom-due-badge" hidden>0</span>
+    </button>
+    <button type="button" class="bottom-nav-btn active" data-tab="dashboard" aria-current="page">
+      <span class="bottom-nav-icon" aria-hidden="true">📊</span>
+      <span class="bottom-nav-label">儀表板</span>
+    </button>
+  </nav>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="shortcut-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="shortcut-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="shortcut-modal-title" class="panel-title">鍵盤快捷鍵一覽</h2>
+        <button type="button" class="btn btn-icon btn-ghost" id="btn-close-shortcut-modal" aria-label="關閉視窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcut-group">
+          <h3>🎧 聽力循環播放器（在「聽力循環」分頁生效）</h3>
+          <table class="shortcut-table">
+            <tbody>
+              <tr><td><kbd>Space</kbd></td><td>播放／暫停</td></tr>
+              <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>快退／快轉 3 秒</td></tr>
+              <tr><td><kbd>N</kbd> / <kbd>P</kbd></td><td>下一題／上一題</td></tr>
+              <tr><td><kbd>L</kbd></td><td>切換單題自動循環</td></tr>
+              <tr><td><kbd>A</kbd></td><td>設定 A 點 → 設定 B 點循環 → 清除 A-B</td></tr>
+              <tr><td><kbd>R</kbd></td><td>標記目前題目為「待重聽（紅燈）」</td></tr>
+              <tr><td><kbd>G</kbd></td><td>標記目前題目為「已聽懂（綠燈）」</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="shortcut-group">
+          <h3>🗂️ SRS 抽考卡（在「SRS 抽考卡 → 開始抽考」生效）</h3>
+          <table class="shortcut-table">
+            <tbody>
+              <tr><td><kbd>Space</kbd></td><td>翻面顯示／隱藏答案解析</td></tr>
+              <tr><td><kbd>1</kbd></td><td>新卡片／忘記 → 1 天後複習</td></tr>
+              <tr><td><kbd>2</kbd></td><td>有點印象 → 3 天後複習</td></tr>
+              <tr><td><kbd>3</kbd></td><td>熟悉 → 7 天後複習</td></tr>
+              <tr><td><kbd>4</kbd></td><td>精通 → 14 天後複習</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted-text small-text">小提醒：游標在輸入框或文字框內時，快捷鍵會自動停用避免誤觸。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/player.js"></script>
+  <script defer src="./js/srs.js"></script>
+  <script defer src="./js/dashboard.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+</html>
