@@ -1905,6 +1905,18 @@ textarea {
   min-height: 220px;
 }
 
+.score-json-textarea {
+  min-height: 170px;
+}
+
+.score-import-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
 .import-options-row {
   display: flex;
   align-items: center;
@@ -2443,6 +2455,33 @@ textarea {
 
   .part-inputs-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .score-import-panel .import-header-btns {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .score-import-panel .import-header-btns .btn {
+    min-height: 44px;
+    font-size: 13px;
+    padding: 8px 6px;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .score-import-actions {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 10px;
+  }
+
+  .score-import-actions .btn {
+    min-height: 48px;
+    font-size: 15px;
   }
 
   .manage-toolbar {

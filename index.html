@@ -172,6 +172,62 @@
         </section>
       </div>
 
+      <!-- Gemini Score JSON One-Click Import -->
+      <section class="panel score-import-panel" aria-labelledby="score-import-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="score-import-heading" class="panel-title">貼上 Gemini 成績 JSON 一鍵匯入</h2>
+            <p class="panel-subtitle">支援單一物件 <code>{...}</code> 或陣列 <code>[{...}]</code>（含 <code>```json</code> 區塊也可直接貼）；若附帶選填 <code>cards</code> 陣列，會同步依 ID 去重加入 SRS 抽考卡。</p>
+          </div>
+          <div class="import-header-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-fill-score-sample">填入範例 JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-score-prompt">複製 Gemini 成績 Prompt</button>
+          </div>
+        </div>
+
+        <textarea
+          id="dashboard-json-input"
+          class="json-textarea score-json-textarea"
+          rows="9"
+          spellcheck="false"
+          placeholder='請貼上 Gemini 產生的成績 JSON，例如：
+{
+  "test": 1,
+  "date": "2026-12-28",
+  "listeningScore": 300,
+  "readingScore": 250,
+  "partErrors": {
+    "part1": 1,
+    "part2": 8,
+    "part3": 12,
+    "part4": 10,
+    "part5": 11,
+    "part6": 5,
+    "part7": 18
+  },
+  "cards": []
+}'></textarea>
+
+        <div class="score-import-actions">
+          <button type="button" class="btn btn-primary" id="btn-import-score-json">匯入成績</button>
+          <button type="button" class="btn btn-ghost" id="btn-clear-score-json">清空</button>
+        </div>
+
+        <div id="score-import-result" class="import-result-box" hidden role="status"></div>
+
+        <details class="schema-details">
+          <summary>檢視成績 JSON Schema 欄位說明</summary>
+          <ul class="schema-list">
+            <li><code>test</code>：必填，測驗回數（整數 <code>1</code>～<code>6</code>）</li>
+            <li><code>date</code>：選填，測驗日期（建議 <code>"YYYY-MM-DD"</code>）</li>
+            <li><code>listeningScore</code>：聽力分數（<code>0</code>～<code>495</code>，亦相容 <code>listening</code>）</li>
+            <li><code>readingScore</code>：閱讀分數（<code>0</code>～<code>495</code>，亦相容 <code>reading</code>）</li>
+            <li><code>partErrors</code>：Part 1～7 錯題數物件（<code>part1</code>～<code>part7</code>）</li>
+            <li><code>cards</code>：選填陣列，符合 SRS Schema 的錯題／單字卡，匯入時自動依 <code>id</code> 去重加入題庫</li>
+          </ul>
+        </details>
+      </section>
+
       <!-- Test 1 - 6 Score Input Form & Summary Table -->
       <section class="panel" aria-labelledby="score-form-heading">
         <div class="panel-header">

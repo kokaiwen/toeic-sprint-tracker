@@ -5,7 +5,257 @@
   var Storage = ToeicApp.Storage;
   var GOAL = ToeicApp.GOAL_SCORE || 785;
 
+  var SAMPLE_SCORE_JSON = {
+    test: 1,
+    date: '2026-12-28',
+    listeningScore: 300,
+    readingScore: 250,
+    partErrors: {
+      part1: 1,
+      part2: 8,
+      part3: 12,
+      part4: 10,
+      part5: 11,
+      part6: 5,
+      part7: 18
+    },
+    cards: [
+      {
+        id: 'T1-P5-104',
+        test: 1,
+        part: 'Part 5',
+        type: 'grammar',
+        front: 'The board approved the proposal ______ the budget constraints.',
+        answer: 'despite',
+        explanation: '空格後接名詞片語，不能選連接詞 although，須選介系詞 despite。',
+        synonyms: ['in spite of', 'regardless of'],
+        example: 'Despite the delay, the shipment arrived intact.'
+      }
+    ]
+  };
+
+  var GEMINI_SCORE_PROMPT = [
+    '你現在是新制多益 785+ 衝刺家教。請根據我貼上的《國際學村 新制多益 狠準 6 回》成績與錯題，輸出**純 JSON**（不要多餘文字），嚴格符合以下格式：',
+    '{',
+    '  "test": 1,',
+    '  "date": "2026-12-28",',
+    '  "listeningScore": 300,',
+    '  "readingScore": 250,',
+    '  "partErrors": {',
+    '    "part1": 1,',
+    '    "part2": 8,',
+    '    "part3": 12,',
+    '    "part4": 10,',
+    '    "part5": 11,',
+    '    "part6": 5,',
+    '    "part7": 18',
+    '  },',
+    '  "cards": [',
+    '    {',
+    '      "id": "T1-P5-104",',
+    '      "test": 1,',
+    '      "part": "Part 5",',
+    '      "type": "grammar",',
+    '      "front": "The board approved the proposal ______ the budget constraints.",',
+    '      "answer": "despite",',
+    '      "explanation": "空格後接名詞片語，不能選連接詞 although，須選介系詞 despite。",',
+    '      "synonyms": ["in spite of", "regardless of"],',
+    '      "example": "Despite the delay, the shipment arrived intact."',
+    '    }',
+    '  ]',
+    '}',
+    '規則：',
+    '1. test 為整數 1～6；listeningScore 與 readingScore 為 0～495。',
+    '2. partErrors 上限為 part1:6, part2:25, part3:39, part4:30, part5:30, part6:16, part7:54。',
+    '3. cards 為選填（若無錯題卡可省略或給 []）；若有提供，type 限 "vocab" | "grammar" | "listening" | "reading"。'
+  ].join('\n');
+
   var selectedTestNum = 1;
+
+  function stripCodeFences(text) {
+    var trimmed = String(text || '').trim();
+    var fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    if (fenceMatch) return fenceMatch[1].trim();
+    var innerMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+    if (innerMatch) return innerMatch[1].trim();
+    return trimmed;
+  }
+
+  function parseOptionalScore(rawVal, min, max, label) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return { ok: true, value: null };
+    var n = Number(rawVal);
+    if (!Number.isFinite(n)) {
+      return { ok: false, error: label + '必須是數字。' };
+    }
+    var rounded = Math.round(n);
+    if (rounded < min || rounded > max) {
+      return { ok: false, error: label + '必須介於 ' + min + ' ～ ' + max + ' 之間。' };
+    }
+    return { ok: true, value: rounded };
+  }
+
+  function lookupPartError(partErrorsObj, partNum) {
+    if (!partErrorsObj || typeof partErrorsObj !== 'object') return undefined;
+    var candidates = [
+      'part' + partNum,
+      'Part' + partNum,
+      'Part ' + partNum,
+      'p' + partNum,
+      'P' + partNum,
+      String(partNum)
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      var k = candidates[i];
+      if (Object.prototype.hasOwnProperty.call(partErrorsObj, k)) {
+        return partErrorsObj[k];
+      }
+    }
+    return undefined;
+  }
+
+  function importScoresFromJson(rawText) {
+    var cleaned = stripCodeFences(rawText);
+    if (!cleaned) {
+      return { ok: false, error: '請先貼上 Gemini 產生的成績 JSON 內容。' };
+    }
+
+    var parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (e) {
+      return { ok: false, error: 'JSON 解析失敗：' + e.message };
+    }
+
+    var items = Array.isArray(parsed) ? parsed : [parsed];
+    if (items.length === 0) {
+      return { ok: false, error: 'JSON 陣列為空，沒有可匯入的成績資料。' };
+    }
+
+    var validatedEntries = [];
+    var collectedCards = [];
+
+    for (var idx = 0; idx < items.length; idx++) {
+      var item = items[idx];
+      var prefix = items.length > 1 ? '第 ' + (idx + 1) + ' 筆：' : '';
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return { ok: false, error: prefix + '成績資料必須是 JSON 物件 {...}。' };
+      }
+
+      var rawTest = Number(item.test);
+      if (!Number.isInteger(rawTest) || rawTest < 1 || rawTest > 6) {
+        return { ok: false, error: prefix + 'test 欄位必須為 1 ～ 6 的整數。' };
+      }
+
+      var dateVal = '';
+      if (item.date !== undefined && item.date !== null && String(item.date).trim() !== '') {
+        dateVal = String(item.date).trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+          return { ok: false, error: prefix + 'date 格式須為 YYYY-MM-DD（收到：' + dateVal + '）。' };
+        }
+      }
+
+      var rawL = item.listeningScore !== undefined ? item.listeningScore : item.listening;
+      var rawR = item.readingScore !== undefined ? item.readingScore : item.reading;
+
+      var parsedL = parseOptionalScore(rawL, 0, 495, prefix + '聽力分數');
+      if (!parsedL.ok) return parsedL;
+      var parsedR = parseOptionalScore(rawR, 0, 495, prefix + '閱讀分數');
+      if (!parsedR.ok) return parsedR;
+
+      if (item.partErrors !== undefined && item.partErrors !== null && (typeof item.partErrors !== 'object' || Array.isArray(item.partErrors))) {
+        return { ok: false, error: prefix + 'partErrors 必須是物件（包含 part1 ～ part7）。' };
+      }
+
+      var partErrors = { 1: null, 2: null, 3: null, 4: null, 5: null, 6: null, 7: null };
+      if (item.partErrors && typeof item.partErrors === 'object') {
+        for (var pIdx = 0; pIdx < ToeicApp.PART_META.length; pIdx++) {
+          var pm = ToeicApp.PART_META[pIdx];
+          var rawErr = lookupPartError(item.partErrors, pm.num);
+          if (rawErr !== undefined) {
+            var parsedErr = parseOptionalScore(rawErr, 0, pm.maxQuestions, prefix + pm.code + ' 錯題數');
+            if (!parsedErr.ok) return parsedErr;
+            partErrors[pm.num] = parsedErr.value;
+          }
+        }
+      }
+
+      if (item.cards !== undefined && item.cards !== null) {
+        if (!Array.isArray(item.cards)) {
+          return { ok: false, error: prefix + 'cards 欄位（選填）必須是陣列。' };
+        }
+        item.cards.forEach(function (card) {
+          if (card && typeof card === 'object') {
+            var copy = Object.assign({}, card);
+            if (copy.test === undefined || copy.test === null || copy.test === '') {
+              copy.test = rawTest;
+            }
+            collectedCards.push(copy);
+          } else {
+            collectedCards.push(card);
+          }
+        });
+      }
+
+      validatedEntries.push({
+        test: rawTest,
+        date: dateVal,
+        listening: parsedL.value,
+        reading: parsedR.value,
+        partErrors: partErrors
+      });
+    }
+
+    // Atomic state update for all validated test records
+    Storage.updateState(function (state) {
+      validatedEntries.forEach(function (entry) {
+        state.dashboard.tests[entry.test] = {
+          test: entry.test,
+          date: entry.date,
+          listening: entry.listening,
+          reading: entry.reading,
+          partErrors: entry.partErrors
+        };
+      });
+    });
+
+    // Optional SRS cards sync with deduplication
+    var cardResult = null;
+    if (collectedCards.length > 0 && ToeicApp.SRS && typeof ToeicApp.SRS.importCardsArray === 'function') {
+      cardResult = ToeicApp.SRS.importCardsArray(collectedCards, false);
+      if (typeof ToeicApp.SRS.refresh === 'function') {
+        ToeicApp.SRS.refresh();
+      }
+    }
+
+    var message;
+    if (validatedEntries.length === 1) {
+      var single = validatedEntries[0];
+      var singleTotal = computeTestTotal(single);
+      message = singleTotal !== null
+        ? '已成功匯入 Test ' + single.test + ' 成績，總分 ' + singleTotal + ' 分'
+        : '已成功匯入 Test ' + single.test + ' 成績';
+    } else {
+      var summaryParts = validatedEntries.map(function (entry) {
+        var tot = computeTestTotal(entry);
+        return tot !== null ? 'Test ' + entry.test + '：' + tot + ' 分' : 'Test ' + entry.test;
+      });
+      message = '已成功匯入 ' + validatedEntries.length + ' 回成績（' + summaryParts.join('、') + '）';
+    }
+
+    if (cardResult) {
+      message += '；同步新增 ' + cardResult.added + ' 張錯題卡';
+      if (cardResult.skipped > 0) message += '（略過重複 ' + cardResult.skipped + ' 張）';
+      if (cardResult.invalid > 0) message += '（格式不符 ' + cardResult.invalid + ' 張）';
+    }
+
+    return {
+      ok: true,
+      importedTests: validatedEntries,
+      lastTestNum: validatedEntries[validatedEntries.length - 1].test,
+      cardResult: cardResult,
+      message: message
+    };
+  }
 
   function computeTestTotal(testObj) {
     if (!testObj) return null;
@@ -589,7 +839,80 @@
     refresh();
   }
 
+  function showScoreImportFeedback(ok, message) {
+    var box = document.getElementById('score-import-result');
+    if (!box) return;
+    box.hidden = false;
+    box.className = 'import-result-box ' + (ok ? 'is-success' : 'is-error');
+    box.textContent = (ok ? '✅ ' : '❌ ') + message;
+  }
+
+  function fallbackCopyText(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      Storage.showToast('已複製 Gemini 成績 Prompt 至剪貼簿', 'success');
+    } catch (e) {
+      Storage.showToast('複製失敗，請手動複製', 'warning');
+    }
+    document.body.removeChild(ta);
+  }
+
   function bindEvents() {
+    var fillScoreBtn = document.getElementById('btn-fill-score-sample');
+    if (fillScoreBtn) {
+      fillScoreBtn.addEventListener('click', function () {
+        document.getElementById('dashboard-json-input').value = JSON.stringify(SAMPLE_SCORE_JSON, null, 2);
+        Storage.showToast('已填入 Test 1 成績範例 JSON（含 1 張選填錯題卡）', 'info');
+      });
+    }
+
+    var copyScorePromptBtn = document.getElementById('btn-copy-score-prompt');
+    if (copyScorePromptBtn) {
+      copyScorePromptBtn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(GEMINI_SCORE_PROMPT).then(function () {
+            Storage.showToast('已複製 Gemini 成績 Prompt 至剪貼簿', 'success');
+          }).catch(function () {
+            fallbackCopyText(GEMINI_SCORE_PROMPT);
+          });
+        } else {
+          fallbackCopyText(GEMINI_SCORE_PROMPT);
+        }
+      });
+    }
+
+    var clearScoreJsonBtn = document.getElementById('btn-clear-score-json');
+    if (clearScoreJsonBtn) {
+      clearScoreJsonBtn.addEventListener('click', function () {
+        document.getElementById('dashboard-json-input').value = '';
+        var box = document.getElementById('score-import-result');
+        if (box) box.hidden = true;
+      });
+    }
+
+    var importScoreBtn = document.getElementById('btn-import-score-json');
+    if (importScoreBtn) {
+      importScoreBtn.addEventListener('click', function () {
+        var raw = document.getElementById('dashboard-json-input').value;
+        var res = importScoresFromJson(raw);
+        if (!res.ok) {
+          showScoreImportFeedback(false, res.error);
+          Storage.showToast('成績匯入失敗：' + res.error, 'error');
+          return;
+        }
+        showScoreImportFeedback(true, res.message);
+        Storage.showToast(res.message, 'success');
+        populateFormForTest(res.lastTestNum);
+        refresh();
+      });
+    }
+
     document.getElementById('test-selector-pills').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-select-test]');
       if (!btn) return;
@@ -631,6 +954,7 @@
     refresh: refresh,
     renderOverview: renderOverview,
     computeWeaknessStats: computeWeaknessStats,
-    populateFormForTest: populateFormForTest
+    populateFormForTest: populateFormForTest,
+    importScoresFromJson: importScoresFromJson
   };
 })(typeof window !== 'undefined' ? window : globalThis);

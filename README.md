@@ -28,7 +28,8 @@
 - 卡片正面顯示標籤（Test 回數、Part、類型）與題幹／挖空句；點擊翻面或按 `Space` 顯示正確答案、白話考點解析、同義替換（synonyms）與例句。
 
 ### 3. 6 回各 Part 弱點儀表板（儀表板總覽）
-- 支援 Test 1 ～ Test 6 成績輸入：測驗日期、聽力分數（0–495）、閱讀分數（0–495），以及 Part 1～7 各自錯題數。
+- 支援 **貼上 Gemini 成績 JSON 一鍵匯入**（單一物件 `{...}` 或陣列 `[{...}]`，自動支援 ```` ```json ```` 標記；若包含選填 `cards` 陣列，會同步依 `id` 去重匯入 SRS 抽考卡題庫）。
+- 保留 Test 1 ～ Test 6 手動成績表單：測驗日期、聽力分數（0–495）、閱讀分數（0–495），以及 Part 1～7 各自錯題數。
 - 純 SVG **總分／聽力／閱讀趨勢折線圖**，內建 **785 分目標虛線** 與滑鼠懸停數據提示。
 - 自動統計所有已考回數的 **Part 1～7 累計錯題佔比**，並用高亮卡片標出 **目前最拖分的前兩個 Part**。
 
@@ -77,6 +78,43 @@
 ```
 
 > 建議在「SRS 抽考卡 → 貼上 Gemini JSON 匯入」頁面直接點擊「複製 Gemini 出題 Prompt」，貼給 Gemini 即可穩定產生完全相容的 JSON。
+
+---
+
+## 儀表板成績匯入 JSON Schema
+
+```json
+{
+  "test": 1,
+  "date": "2026-12-28",
+  "listeningScore": 300,
+  "readingScore": 250,
+  "partErrors": {
+    "part1": 1,
+    "part2": 8,
+    "part3": 12,
+    "part4": 10,
+    "part5": 11,
+    "part6": 5,
+    "part7": 18
+  },
+  "cards": [
+    {
+      "id": "T1-P5-104",
+      "test": 1,
+      "part": "Part 5",
+      "type": "grammar",
+      "front": "The board approved the proposal ______ the budget constraints.",
+      "answer": "despite",
+      "explanation": "空格後接名詞片語，不能選連接詞 although，須選介系詞 despite。",
+      "synonyms": ["in spite of", "regardless of"],
+      "example": "Despite the delay, the shipment arrived intact."
+    }
+  ]
+}
+```
+
+> 支援單一物件 `{...}` 或陣列 `[{...}]`；`cards` 為選填欄位，單獨匯入成績時可省略或傳 `[]`。
 
 ---
 

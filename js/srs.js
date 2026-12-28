@@ -86,22 +86,16 @@
     return 'vocab';
   }
 
-  function importCardsFromJson(rawText, updateDuplicates) {
-    var cleaned = stripCodeFences(rawText);
-    if (!cleaned) {
-      return { ok: false, error: '請先貼上 Gemini 產生的 JSON 內容。' };
-    }
-
-    var parsed;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch (e) {
-      return { ok: false, error: 'JSON 解析失敗：' + e.message };
-    }
-
-    var items = Array.isArray(parsed) ? parsed : [parsed];
-    if (items.length === 0) {
-      return { ok: false, error: 'JSON 陣列為空，沒有可匯入的卡片。' };
+  function importCardsArray(items, updateDuplicates) {
+    if (!Array.isArray(items) || items.length === 0) {
+      return {
+        ok: true,
+        added: 0,
+        updated: 0,
+        skipped: 0,
+        invalid: 0,
+        errors: []
+      };
     }
 
     var today = Storage.getLocalDateStr(0);
@@ -209,6 +203,27 @@
       invalid: invalid,
       errors: errors
     };
+  }
+
+  function importCardsFromJson(rawText, updateDuplicates) {
+    var cleaned = stripCodeFences(rawText);
+    if (!cleaned) {
+      return { ok: false, error: '請先貼上 Gemini 產生的 JSON 內容。' };
+    }
+
+    var parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (e) {
+      return { ok: false, error: 'JSON 解析失敗：' + e.message };
+    }
+
+    var items = Array.isArray(parsed) ? parsed : [parsed];
+    if (items.length === 0) {
+      return { ok: false, error: 'JSON 陣列為空，沒有可匯入的卡片。' };
+    }
+
+    return importCardsArray(items, updateDuplicates);
   }
 
   function getDueCards() {
@@ -768,6 +783,7 @@
     refresh: refreshAll,
     getDueCards: getDueCards,
     getStats: getStats,
+    importCardsArray: importCardsArray,
     importCardsFromJson: importCardsFromJson,
     rateCard: rateCard,
     stripCodeFences: stripCodeFences,
