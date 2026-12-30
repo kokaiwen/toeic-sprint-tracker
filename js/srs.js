@@ -52,11 +52,18 @@
   ].join('\n');
 
   var currentSubView = 'study'; // 'study' | 'import' | 'manage'
-  var studyMode = 'due'; // 'due' | 'all'
+  var studyMode = 'due'; // 'due' | 'all' | 'custom'
   var activeCardId = null;
   var isFlipped = false;
   var sessionQueue = [];
   var sessionReviewedCount = 0;
+  var customQueueIds = [];
+  var customRemainingIds = [];
+  var customFilterSummary = '';
+
+  function isValidDateStr(val) {
+    return typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim());
+  }
 
   function stripCodeFences(text) {
     var trimmed = String(text || '').trim();
@@ -143,6 +150,8 @@
           synonyms = item.synonyms.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean);
         }
 
+        var incomingAddedDate = isValidDateStr(item.addedDate) ? item.addedDate.trim() : null;
+
         var normalized = {
           id: id,
           test: testNum,
@@ -152,7 +161,8 @@
           answer: answer,
           explanation: String(item.explanation || '').trim(),
           synonyms: synonyms,
-          example: String(item.example || '').trim()
+          example: String(item.example || '').trim(),
+          addedDate: incomingAddedDate || today
         };
 
         if (Object.prototype.hasOwnProperty.call(existingIndexById, id)) {
@@ -166,6 +176,9 @@
             existing.explanation = normalized.explanation;
             existing.synonyms = normalized.synonyms;
             existing.example = normalized.example;
+            if (incomingAddedDate) {
+              existing.addedDate = incomingAddedDate;
+            }
             updated++;
           } else {
             skipped++;
@@ -187,6 +200,7 @@
           dueDate: today,
           lastReviewed: null,
           reviewCount: 0,
+          addedDate: normalized.addedDate,
           createdAt: today
         };
         state.srs.cards.push(newCard);
@@ -300,6 +314,8 @@
       });
     });
     sessionQueue = sessionQueue.filter(function (id) { return id !== cardId; });
+    customQueueIds = customQueueIds.filter(function (id) { return id !== cardId; });
+    customRemainingIds = customRemainingIds.filter(function (id) { return id !== cardId; });
     if (activeCardId === cardId) {
       activeCardId = null;
       isFlipped = false;
@@ -363,6 +379,11 @@
     if (studyMode === 'due') {
       var due = getDueCards();
       sessionQueue = due.map(function (c) { return c.id; });
+    } else if (studyMode === 'custom') {
+      customRemainingIds = customRemainingIds.filter(function (id) {
+        return Boolean(cardsMap[id]);
+      });
+      sessionQueue = customRemainingIds.slice();
     } else {
       var filtered = getFilteredPracticeCards();
       sessionQueue = filtered.map(function (c) { return c.id; });
@@ -383,6 +404,29 @@
     return null;
   }
 
+  function renderCustomBanner() {
+    var banner = document.getElementById('srs-custom-banner');
+    if (!banner) return;
+    if (studyMode !== 'custom') {
+      banner.hidden = true;
+      banner.innerHTML = '';
+      return;
+    }
+    var summaryText = customFilterSummary
+      ? '自訂抽考條件：' + Storage.escapeHtml(customFilterSummary)
+      : '自訂篩選批次抽考';
+    banner.hidden = false;
+    banner.innerHTML =
+      '<div class="srs-custom-banner-text">🎯 <strong>' + summaryText + '</strong>（共 ' + customQueueIds.length + ' 張，剩餘 ' + customRemainingIds.length + ' 張）</div>' +
+      '<button type="button" class="btn btn-secondary btn-sm" id="btn-exit-custom-study">返回今日到期</button>';
+    var exitBtn = document.getElementById('btn-exit-custom-study');
+    if (exitBtn) {
+      exitBtn.addEventListener('click', function () {
+        startDueSession();
+      });
+    }
+  }
+
   function renderStudyView() {
     var stage = document.getElementById('srs-study-stage');
     var progressEl = document.getElementById('srs-queue-progress');
@@ -396,6 +440,7 @@
     });
 
     rebuildQueueIfNeeded();
+    renderCustomBanner();
 
     var totalCards = Storage.getState().srs.cards.length;
     if (totalCards === 0) {
@@ -420,16 +465,34 @@
     if (!card) {
       if (progressEl) progressEl.textContent = sessionReviewedCount > 0 ? '本次已複習 ' + sessionReviewedCount + ' 張' : '';
       var isDueMode = studyMode === 'due';
+      var isCustomMode = studyMode === 'custom';
+      var emptyIcon = isDueMode || isCustomMode ? '🎉' : '🔍';
+      var emptyTitle = isCustomMode
+        ? '這批篩選卡片已全數刷完！'
+        : isDueMode
+          ? '太棒了！今日到期卡片已全數刷完'
+          : '沒有符合篩選條件的卡片';
+      var emptyDesc = isCustomMode
+        ? '你已完成「' + (customFilterSummary || '目前篩選結果') + '」共 ' + customQueueIds.length + ' 張卡片，並同步更新 SRS 排程。'
+        : isDueMode
+          ? '所有到期卡片都已排入下次複習日（1 / 3 / 7 / 14 天後）。你可以切換「全部題庫自由練習」繼續複習，或匯入新錯題。'
+          : '請調整上方 Test / Part / 類型篩選條件。';
+      var emptyActions = '';
+      if (isCustomMode) {
+        emptyActions =
+          '<div class="srs-empty-actions">' +
+            '<button type="button" class="btn btn-primary" id="btn-replay-custom-batch">再刷一次這批卡片</button>' +
+            '<button type="button" class="btn btn-secondary" id="btn-custom-back-due">回到今日到期</button>' +
+          '</div>';
+      } else if (isDueMode) {
+        emptyActions = '<button type="button" class="btn btn-secondary" id="btn-switch-free-practice">切換全部題庫自由練習</button>';
+      }
       stage.innerHTML =
         '<div class="srs-empty-state">' +
-        '<div class="srs-empty-icon">' + (isDueMode ? '🎉' : '🔍') + '</div>' +
-        '<h3 class="srs-empty-title">' + (isDueMode ? '太棒了！今日到期卡片已全數刷完' : '沒有符合篩選條件的卡片') + '</h3>' +
-        '<p class="srs-empty-desc">' + (isDueMode
-          ? '所有到期卡片都已排入下次複習日（1 / 3 / 7 / 14 天後）。你可以切換「全部題庫自由練習」繼續複習，或匯入新錯題。'
-          : '請調整上方 Test / Part / 類型篩選條件。') + '</p>' +
-        (isDueMode
-          ? '<button type="button" class="btn btn-secondary" id="btn-switch-free-practice">切換全部題庫自由練習</button>'
-          : '') +
+        '<div class="srs-empty-icon">' + emptyIcon + '</div>' +
+        '<h3 class="srs-empty-title">' + Storage.escapeHtml(emptyTitle) + '</h3>' +
+        '<p class="srs-empty-desc">' + Storage.escapeHtml(emptyDesc) + '</p>' +
+        emptyActions +
         '</div>';
       var freeBtn = document.getElementById('btn-switch-free-practice');
       if (freeBtn) {
@@ -439,12 +502,31 @@
           renderStudyView();
         });
       }
+      var replayBtn = document.getElementById('btn-replay-custom-batch');
+      if (replayBtn) {
+        replayBtn.addEventListener('click', function () {
+          customRemainingIds = customQueueIds.slice();
+          activeCardId = customRemainingIds.length > 0 ? customRemainingIds[0] : null;
+          isFlipped = false;
+          renderStudyView();
+        });
+      }
+      var backDueBtn = document.getElementById('btn-custom-back-due');
+      if (backDueBtn) {
+        backDueBtn.addEventListener('click', function () {
+          startDueSession();
+        });
+      }
       return;
     }
 
     var queuePos = sessionQueue.indexOf(card.id) + 1;
     if (progressEl) {
-      progressEl.textContent = (studyMode === 'due' ? '待刷剩餘 ' + sessionQueue.length + ' 張' : '第 ' + queuePos + ' / ' + sessionQueue.length + ' 張') +
+      progressEl.textContent = (studyMode === 'due'
+        ? '待刷剩餘 ' + sessionQueue.length + ' 張'
+        : studyMode === 'custom'
+          ? '本批剩餘 ' + sessionQueue.length + ' / ' + customQueueIds.length + ' 張'
+          : '第 ' + queuePos + ' / ' + sessionQueue.length + ' 張') +
         (sessionReviewedCount > 0 ? '｜本次已評 ' + sessionReviewedCount + ' 次' : '');
     }
 
@@ -546,6 +628,9 @@
     if (studyMode === 'all' && sessionQueue.length > 1) {
       var nextIdx = (prevIdx + 1) % sessionQueue.length;
       activeCardId = sessionQueue[nextIdx];
+    } else if (studyMode === 'custom') {
+      customRemainingIds = customRemainingIds.filter(function (id) { return id !== card.id; });
+      activeCardId = customRemainingIds.length > 0 ? customRemainingIds[0] : null;
     } else {
       activeCardId = null;
     }
@@ -556,38 +641,140 @@
     renderManageTable();
   }
 
+  function populateManageDateOptions() {
+    var dateSelect = document.getElementById('manage-filter-date');
+    if (!dateSelect) return;
+
+    var prevVal = dateSelect.value || 'all';
+    var countsByDate = {};
+    var unrecordedCount = 0;
+
+    Storage.getState().srs.cards.forEach(function (c) {
+      if (isValidDateStr(c.addedDate)) {
+        var d = c.addedDate.trim();
+        countsByDate[d] = (countsByDate[d] || 0) + 1;
+      } else {
+        unrecordedCount++;
+      }
+    });
+
+    var dates = Object.keys(countsByDate).sort(function (a, b) {
+      return b.localeCompare(a); // newest to oldest
+    });
+
+    var html = '<option value="all">全部日期</option>';
+    dates.forEach(function (d) {
+      html += '<option value="' + Storage.escapeHtml(d) + '">' + Storage.escapeHtml(d) + ' (' + countsByDate[d] + ')</option>';
+    });
+    if (unrecordedCount > 0) {
+      html += '<option value="unrecorded">未記錄 (' + unrecordedCount + ')</option>';
+    }
+
+    dateSelect.innerHTML = html;
+
+    var canRestore = prevVal === 'all' ||
+      (prevVal === 'unrecorded' && unrecordedCount > 0) ||
+      Object.prototype.hasOwnProperty.call(countsByDate, prevVal);
+    dateSelect.value = canRestore ? prevVal : 'all';
+  }
+
+  function getManageFilterValues() {
+    var searchEl = document.getElementById('manage-search');
+    var testEl = document.getElementById('manage-filter-test');
+    var partEl = document.getElementById('manage-filter-part');
+    var typeEl = document.getElementById('manage-filter-type');
+    var dueEl = document.getElementById('manage-filter-due');
+    var dateEl = document.getElementById('manage-filter-date');
+    return {
+      q: searchEl ? (searchEl.value || '').trim().toLowerCase() : '',
+      tVal: testEl ? testEl.value : 'all',
+      pVal: partEl ? partEl.value : 'all',
+      tyVal: typeEl ? typeEl.value : 'all',
+      dueVal: dueEl ? dueEl.value : 'all',
+      dateVal: dateEl ? dateEl.value : 'all'
+    };
+  }
+
+  function getFilteredManageCards() {
+    var f = getManageFilterValues();
+    var today = Storage.getLocalDateStr(0);
+
+    return Storage.getState().srs.cards.filter(function (c) {
+      if (f.tVal !== 'all' && String(c.test) !== f.tVal) return false;
+      if (f.pVal !== 'all' && c.part !== f.pVal) return false;
+      if (f.tyVal !== 'all' && c.type !== f.tyVal) return false;
+      if (f.dueVal === 'due' && c.dueDate > today) return false;
+      if (f.dueVal === 'mastered' && c.level < 3) return false;
+      if (f.dateVal === 'unrecorded' && isValidDateStr(c.addedDate)) return false;
+      if (f.dateVal !== 'all' && f.dateVal !== 'unrecorded' && c.addedDate !== f.dateVal) return false;
+      if (f.q) {
+        var hay = (c.id + ' ' + c.front + ' ' + c.answer + ' ' + c.explanation).toLowerCase();
+        if (hay.indexOf(f.q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function buildFilterSummaryText() {
+    var f = getManageFilterValues();
+    var parts = [];
+    if (f.dateVal === 'unrecorded') parts.push('日期：未記錄');
+    else if (f.dateVal !== 'all') parts.push('日期：' + f.dateVal);
+    if (f.tVal !== 'all') parts.push('Test ' + f.tVal);
+    if (f.pVal !== 'all') parts.push(f.pVal);
+    if (f.tyVal !== 'all') parts.push(ToeicApp.TYPE_LABELS[f.tyVal] || f.tyVal);
+    if (f.dueVal === 'due') parts.push('今日到期');
+    else if (f.dueVal === 'mastered') parts.push('精通');
+    if (f.q) parts.push('關鍵字「' + f.q + '」');
+    return parts.length > 0 ? parts.join('・') : '全部卡片';
+  }
+
+  function startFilteredSession() {
+    var filtered = getFilteredManageCards();
+    if (filtered.length === 0) {
+      Storage.showToast('目前篩選結果為 0 張，無法開始抽考', 'warning');
+      return false;
+    }
+    studyMode = 'custom';
+    customQueueIds = filtered.map(function (c) { return c.id; });
+    customRemainingIds = customQueueIds.slice();
+    customFilterSummary = buildFilterSummaryText();
+    activeCardId = customRemainingIds[0];
+    isFlipped = false;
+    sessionReviewedCount = 0;
+    switchSubView('study');
+    return true;
+  }
+
   function renderManageTable() {
     var tbody = document.getElementById('manage-cards-tbody');
     if (!tbody) return;
 
-    var q = (document.getElementById('manage-search').value || '').trim().toLowerCase();
-    var tVal = document.getElementById('manage-filter-test').value;
-    var pVal = document.getElementById('manage-filter-part').value;
-    var tyVal = document.getElementById('manage-filter-type').value;
-    var dueVal = document.getElementById('manage-filter-due').value;
+    populateManageDateOptions();
+    var filtered = getFilteredManageCards();
     var today = Storage.getLocalDateStr(0);
 
-    var filtered = Storage.getState().srs.cards.filter(function (c) {
-      if (tVal !== 'all' && String(c.test) !== tVal) return false;
-      if (pVal !== 'all' && c.part !== pVal) return false;
-      if (tyVal !== 'all' && c.type !== tyVal) return false;
-      if (dueVal === 'due' && c.dueDate > today) return false;
-      if (dueVal === 'mastered' && c.level < 3) return false;
-      if (q) {
-        var hay = (c.id + ' ' + c.front + ' ' + c.answer + ' ' + c.explanation).toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
-    });
+    var countEl = document.getElementById('manage-filter-count');
+    if (countEl) {
+      countEl.textContent = '目前符合 ' + filtered.length + ' 張卡片';
+    }
+    var studyBtn = document.getElementById('btn-study-filtered');
+    if (studyBtn) {
+      studyBtn.disabled = filtered.length === 0;
+      studyBtn.textContent = '🎯 抽考目前篩選結果 (' + filtered.length + ')';
+    }
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="muted-text" style="text-align:center; padding:24px;">目前沒有符合條件的卡片</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="muted-text" style="text-align:center; padding:24px;">目前沒有符合條件的卡片</td></tr>';
       return;
     }
 
     tbody.innerHTML = filtered.map(function (c) {
       var lvl = getLevelMeta(c.level);
       var isDue = c.dueDate <= today;
+      var addedHtml = isValidDateStr(c.addedDate)
+        ? Storage.escapeHtml(c.addedDate)
+        : '<span class="muted-text">未記錄</span>';
       return (
         '<tr>' +
           '<td><code>' + Storage.escapeHtml(c.id) + '</code></td>' +
@@ -595,6 +782,7 @@
           '<td class="manage-front-cell" title="' + Storage.escapeHtml(c.front) + '">' + Storage.escapeHtml(c.front) + '</td>' +
           '<td><strong>' + Storage.escapeHtml(c.answer) + '</strong></td>' +
           '<td><span class="badge ' + lvl.badgeClass + '">' + Storage.escapeHtml(lvl.shortLabel) + ' (' + lvl.intervalDays + '天)</span></td>' +
+          '<td>' + addedHtml + '</td>' +
           '<td>' + (isDue ? '<span class="badge badge-danger">今日到期</span>' : Storage.escapeHtml(c.dueDate)) + '</td>' +
           '<td class="manage-actions-cell">' +
             (!isDue ? '<button type="button" class="btn btn-secondary btn-sm" data-reset-due="' + Storage.escapeHtml(c.id) + '">今日重刷</button>' : '') +
@@ -727,12 +915,17 @@
     });
 
     // Manage filters
-    ['manage-search', 'manage-filter-test', 'manage-filter-part', 'manage-filter-type', 'manage-filter-due'].forEach(function (id) {
+    ['manage-search', 'manage-filter-test', 'manage-filter-part', 'manage-filter-type', 'manage-filter-due', 'manage-filter-date'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) {
         el.addEventListener(id === 'manage-search' ? 'input' : 'change', renderManageTable);
       }
     });
+
+    var studyFilteredBtn = document.getElementById('btn-study-filtered');
+    if (studyFilteredBtn) {
+      studyFilteredBtn.addEventListener('click', startFilteredSession);
+    }
 
     document.getElementById('manage-cards-tbody').addEventListener('click', function (e) {
       var resetBtn = e.target.closest('[data-reset-due]');
@@ -782,12 +975,14 @@
     init: init,
     refresh: refreshAll,
     getDueCards: getDueCards,
+    getFilteredManageCards: getFilteredManageCards,
     getStats: getStats,
     importCardsArray: importCardsArray,
     importCardsFromJson: importCardsFromJson,
     rateCard: rateCard,
     stripCodeFences: stripCodeFences,
     startDueSession: startDueSession,
+    startFilteredSession: startFilteredSession,
     switchSubView: switchSubView,
     handleKeydown: handleKeydown
   };

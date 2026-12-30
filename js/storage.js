@@ -154,6 +154,9 @@
               : getLocalDateStr(0),
             lastReviewed: typeof c.lastReviewed === 'string' ? c.lastReviewed : null,
             reviewCount: toOptionalInt(c.reviewCount, 0, 999999) || 0,
+            addedDate: typeof c.addedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.addedDate.trim())
+              ? c.addedDate.trim()
+              : null,
             createdAt: typeof c.createdAt === 'string' ? c.createdAt : getLocalDateStr(0)
           };
         });

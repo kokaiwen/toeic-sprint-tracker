@@ -513,6 +513,8 @@
           <span class="study-queue-progress tabular" id="srs-queue-progress"></span>
         </div>
 
+        <div id="srs-custom-banner" class="srs-custom-banner" hidden></div>
+
         <div id="srs-study-stage" class="srs-study-stage"></div>
       </div>
 
@@ -616,6 +618,13 @@
               <option value="due">今日到期</option>
               <option value="mastered">精通 (14天)</option>
             </select>
+            <select id="manage-filter-date" aria-label="篩選新增日期">
+              <option value="all">全部日期</option>
+            </select>
+          </div>
+          <div class="manage-action-bar">
+            <span id="manage-filter-count" class="muted-text small-text tabular">目前符合 0 張卡片</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-study-filtered" disabled>🎯 抽考目前篩選結果 (0)</button>
           </div>
           <div class="table-scroll">
             <table class="data-table">
@@ -626,6 +635,7 @@
                   <th>正面內容</th>
                   <th>答案</th>
                   <th>熟練等級</th>
+                  <th>新增日期</th>
                   <th>下次到期</th>
                   <th>操作</th>
                 </tr>
@@ -703,5 +713,14 @@
   <script defer src="./js/srs.js"></script>
   <script defer src="./js/dashboard.js"></script>
   <script defer src="./js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function (err) {
+          console.warn('Service Worker registration failed:', err);
+        });
+      });
+    }
+  </script>
 </body>
 </html>
